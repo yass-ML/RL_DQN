@@ -8,7 +8,6 @@ class ReplayMemory:
         self.capacity = capacity
         self.device = device
 
-        # Frame storage
         self.frames = torch.zeros((capacity, 1, 84, 84), dtype=torch.uint8, device=device)
 
         # Transition data (aligned with frames)
@@ -19,6 +18,7 @@ class ReplayMemory:
         # Circular buffer state
         self.write_pos = 0  # Current write position
         self.size = 0      # Number of valid entries (up to capacity)    
+
 
 
 
@@ -39,6 +39,7 @@ class ReplayMemory:
         self.rewards[next_frame_idx] = reward
         self.dones[next_frame_idx] = done
             
+        
         
 
     def get_stacked_state(self, frame_indices: list, stack_size=4) -> torch.Tensor:
@@ -95,18 +96,51 @@ class ReplayMemory:
         dones_mask = self.dones[:self.size - 1].squeeze(-1)
         non_terminal_indices = frame_indices[~dones_mask]
 
-        indices = non_terminal_indices[torch.randint(0, len(non_terminal_indices), (batch_size,), device=self.device)]
+        # Filter indices to avoid wraparound issues
+        if self.size < self.capacity:
+            # Buffer not full - ensure we have 3 previous frames available
+            valid_mask = non_terminal_indices >= 3
+            valid_indices = non_terminal_indices[valid_mask]
+        else:
+            # Buffer is full - avoid sampling near write_pos where wraparound would occur
+            # We need 3 frames before and 1 frame after, so exclude [write_pos-3, write_pos+3]
+            
+            # Create mask for safe sampling region
+            if self.write_pos >= 4 and self.write_pos < self.capacity - 4:
+                # Write position is safely in the middle
+                mask = (non_terminal_indices < (self.write_pos - 3)) | (non_terminal_indices >= (self.write_pos + 4))
+            elif self.write_pos < 4:
+                # Write position near start - avoid wrapping to end
+                mask = non_terminal_indices >= 4
+            else:  # write_pos >= capacity - 4
+                # Write position near end - avoid wrapping to start  
+                mask = non_terminal_indices < (self.capacity - 4)
+            
+            valid_indices = non_terminal_indices[mask]
+
+        # Ensure we have enough valid indices
+        if len(valid_indices) < batch_size:
+            # Fallback: just ensure minimum distance from boundaries
+            valid_mask = non_terminal_indices >= 3
+            valid_indices = non_terminal_indices[valid_mask]
+
+        indices = valid_indices[torch.randint(0, len(valid_indices), (batch_size,), device=self.device)]
+        
+        # indices = non_terminal_indices[torch.randint(0, len(non_terminal_indices), (batch_size,), device=self.device)]  # OLD: could cause wraparound
         
         # Vectorized state stacking
         offsets = torch.tensor([-3, -2, -1, 0], device=self.device)
-        state_indices = (indices.unsqueeze(1) + offsets) % self.capacity
+        state_indices = indices.unsqueeze(1) + offsets  # FIXED: removed % self.capacity to prevent wraparound
+        # state_indices = (indices.unsqueeze(1) + offsets) % self.capacity  # OLD: caused wraparound issues
         
         next_offsets = torch.tensor([-2, -1, 0, 1], device=self.device)
-        next_state_indices = (indices.unsqueeze(1) + next_offsets) % self.capacity
+        next_state_indices = indices.unsqueeze(1) + next_offsets  # FIXED: removed % self.capacity to prevent wraparound
+        # next_state_indices = (indices.unsqueeze(1) + next_offsets) % self.capacity  # OLD: caused wraparound issues
         
         # Vectorized episode boundary detection
         check_offsets = torch.tensor([-3, -2, -1], device=self.device)
-        check_indices = (indices.unsqueeze(1) + check_offsets) % self.capacity
+        check_indices = indices.unsqueeze(1) + check_offsets  # FIXED: removed % self.capacity to prevent wraparound
+        # check_indices = (indices.unsqueeze(1) + check_offsets) % self.capacity  # OLD: caused wraparound issues
         dones_check = self.dones[check_indices].squeeze(-1)  # (batch_size, 3)
         
         dones_flipped = dones_check.flip(dims=[1])
@@ -142,9 +176,9 @@ class ReplayMemory:
         states = states_frames.squeeze(2).float() / 255.0
         next_states = next_states_frames.squeeze(2).float() / 255.0
         
-        # CORRECTED: Get transition data at indices + 1
-        # Because actions[i+1] is the action FROM frame[i] TO frame[i+1]
-        transition_indices = (indices + 1) % self.capacity
+
+        transition_indices = indices + 1 
+        # transition_indices = (indices + 1) % self.capacity  # OLD: caused wraparound issues
         actions = self.actions[transition_indices]
         rewards = self.rewards[transition_indices]
         dones = self.dones[transition_indices]

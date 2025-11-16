@@ -94,13 +94,10 @@ class Agent:
             "AvgScores": [], 
             "EpsCheckpoint": [],
             "Losses": [],           
-            "AvgLosses": [], 
+            "AvgLosses": [],
+            "AvgQ_Values": [],
             "Q_Values": [], 
             "Episode_Lengths": [], 
-            "Max_Q": [], 
-            "Min_Q": [], 
-            "Score_Per_Step": [], 
-            "Replay_Mem_Usage": [], 
             "Learning_Steps": 0,
             "Total_Frames": 0
         }
@@ -108,13 +105,14 @@ class Agent:
         if not training_steps:
             training_steps = 9 * self.nb_warmup # 10% warmup, 90% training
 
-        lives = env.unwrapped.ale.lives()
+        
         episode_length = 0
         n_frame = 0
         pbar = tqdm(total=self.nb_warmup + training_steps)
         ep = 0
 
         while n_frame < self.nb_warmup + training_steps:
+            lives = env.unwrapped.ale.lives()
             episode_length = 0
             frame, _ = env.reset()
             frame_idx = self.memory.insert_frame(frame)
@@ -122,6 +120,9 @@ class Agent:
             frame_stack = deque([frame_idx] * 4, maxlen=4)
             ep_done  = False
             ep_score = 0
+            ep_loss = torch.tensor(0.0).to(self.device)
+            ep_mean_q = torch.tensor(0.0).to(self.device)
+            ep_learning_steps = 0
             while not ep_done:
                 action = self.act(frame_indices=list(frame_stack))
                 stats["Total_Frames"] = n_frame
@@ -129,7 +130,11 @@ class Agent:
 
                 next_frame,reward,ep_done,info = env.step(action)
                 next_frame_idx = self.memory.insert_frame(next_frame)
-                done = torch.tensor(True).to(self.device) if end_ep_on_life_loss and "lives" in info and info["lives"] < lives else ep_done
+                if end_ep_on_life_loss and "lives" in info and info["lives"] < lives:
+                    lives = info["lives"]
+                    done = torch.tensor(True).to(self.device)
+                else:
+                    done = ep_done
 
                 if self.eps > self.min_eps:
                     self.eps += self.eps_decay
@@ -142,8 +147,11 @@ class Agent:
                 frame_stack.append(next_frame_idx)
 
                 ep_done = done
+                ep_score += reward
+                episode_length += 1
 
-                if self.memory.can_sample(batch_size=self.batch_size):
+                # Sample and train every 4 frames
+                if self.memory.can_sample(batch_size=self.batch_size) and n_frame % 4 == 0:
 
                     state_b, action_b, reward_b, done_b, next_state_b = self.memory.sample(self.batch_size)
                     q_states_b = self.model(state_b).gather(1, action_b)
@@ -155,29 +163,33 @@ class Agent:
                     target_b = reward_b + self.gamma * (1 - done_b.float()) * next_q_states_b
                     loss = F.mse_loss(target=target_b, input=q_states_b)
 
-                    stats["Losses"].append(loss.item())
-                    stats["Q_Values"].append(q_states_b.mean().item())
-                    stats["Max_Q"].append(q_states_b.max().item())
-                    stats["Min_Q"].append(q_states_b.min().item())
-                    stats["Learning_Steps"] += 1
-
-                    if self.writer:
-                        self.writer.add_scalar('Loss/train', loss, stats['Learning_Steps'])
-                        self.writer.add_scalar('Q_Values/mean', q_states_b.mean(), stats['Learning_Steps'])
-                        self.writer.add_scalar('Q_Values/max', q_states_b.max(), stats['Learning_Steps'])
-                        self.writer.add_scalar('Q_Values/min', q_states_b.min(), stats['Learning_Steps'])
-
                     self.model.zero_grad()
                     loss.backward()
+                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=10.0)
                     self.optimizer.step()
+
+                    ep_loss += loss
+                    ep_mean_q += q_states_b.mean()
+                    stats["Learning_Steps"] += 1
+                    ep_learning_steps += 1
+
+
                 
-                ep_score += reward
-                episode_length += 1
+
             
             stats["Scores"].append(ep_score.item())
             stats["Episode_Lengths"].append(episode_length)
-            stats["Score_Per_Step"].append(ep_score / max(episode_length, 1))
-            stats["Replay_Mem_Usage"].append(len(self.memory) / self.memory.capacity)
+            stats["Losses"].append(ep_loss.item() / max(ep_learning_steps,1))
+            stats["Q_Values"].append(ep_mean_q.item() / max(ep_learning_steps,1))
+
+            if self.writer:
+                self.writer.add_scalar('Episode/score', stats["Scores"][-1], ep)
+                self.writer.add_scalar('Episode/length', episode_length, ep)
+                self.writer.add_scalar('Episode/loss', stats["Losses"][-1], ep)
+                self.writer.add_scalar('Episode/mean_q_value', stats["Q_Values"][-1], ep)
+                self.writer.add_scalar('Training/epsilon', self.eps, ep)
+                self.writer.add_scalar('Memory/utilization', len(self.memory) / self.memory.capacity, ep)
+                self.writer.add_scalar('Training/total_frames', n_frame, ep)
 
             if len(stats["Scores"]) >= 100 and ep % eval_interval == 0 and ep != 0:
                 recent_avg = torch.mean(torch.tensor(stats["Scores"][-100:]))
@@ -187,31 +199,25 @@ class Agent:
                     self.model.save(f"{MODEL_SAVE_PATH}best_model.pth")
                     tqdm.write(f"New best model! Avg score: {recent_avg:.2f}")
 
-            average_scores = np.mean(stats["Scores"][-100:]) if stats["Scores"] else None
-            avg_loss = np.mean(stats["Losses"][-1000:]) if stats["Losses"] else None
-            avg_q_value = np.mean(stats["Q_Values"][-1000:]) if stats["Q_Values"] else None
+            average_scores = np.mean(stats["Scores"][-100:]) if stats["Scores"] else None # average score over last 100 episodes
+            avg_loss = np.mean(stats["Losses"][-100:]) if stats["Losses"] else None # average loss over last 100 episodes
+            avg_q_value = np.mean(stats["Q_Values"][-100:]) if stats["Q_Values"] else None # average Q value over last 100 episodes
             avg_episode_length = np.mean(stats["Episode_Lengths"][-100:]) if stats["Episode_Lengths"] else None
 
             stats["AvgScores"].append(average_scores)
             stats["AvgLosses"].append(avg_loss)
             stats["EpsCheckpoint"].append(self.eps)
+            stats["AvgQ_Values"].append(avg_q_value)
 
 
             # TensorBoard logging - per episode
             if self.writer:
-                self.writer.add_scalar('Episode/score', ep_score, ep)
-                self.writer.add_scalar('Episode/length', episode_length, ep)
-                self.writer.add_scalar('Episode/score_per_step', ep_score / max(episode_length, 1), ep)
-                self.writer.add_scalar('Training/epsilon', self.eps, ep)
-                self.writer.add_scalar('Memory/utilization', len(self.memory) / self.memory.capacity, ep)
-                self.writer.add_scalar('Training/total_frames', n_frame, ep)
-                
                 if average_scores is not None:
                     self.writer.add_scalar('Episode/avg_score_100', average_scores, ep)
                 if avg_loss is not None:
-                    self.writer.add_scalar('Loss/avg_1000', avg_loss, ep)
+                    self.writer.add_scalar('Episode/avg_loss_100', avg_loss, ep)
                 if avg_q_value is not None:
-                    self.writer.add_scalar('Q_Values/avg_1000', avg_q_value, ep)
+                    self.writer.add_scalar('Episode/avg_mean_q_value_100', avg_q_value, ep)
                 if avg_episode_length is not None:
                     self.writer.add_scalar('Episode/avg_length_100', avg_episode_length, ep)
 
@@ -232,8 +238,8 @@ class Agent:
                 
                 tqdm.write(f"\n{'='*70}")
                 tqdm.write(f"Episode {ep} | Score: {ep_score:.2f} | AvgScore (100 ep): {avg_score_str}")
-                tqdm.write(f" AvgLoss (1000 steps): {avg_loss_str} | AvgQ (1000 steps): {avg_q_str} | AvgEpLen (100 ep): {avg_eplen_str}")
-                tqdm.write(f" Epsilon: {self.eps:.3f} | Replay Memory Usage: {stats['Replay_Mem_Usage'][-1]*100:.1f}% | Learning Steps: {stats['Learning_Steps']}")
+                tqdm.write(f" AvgLoss (100 ep): {avg_loss_str} | AvgQ (100 ep): {avg_q_str} | AvgEpLen (100 ep): {avg_eplen_str}")
+                tqdm.write(f" Epsilon: {self.eps:.3f} | Learning Steps: {stats['Learning_Steps']}")
                 tqdm.write(f"{'='*70}\n")
 
             if  self.target_model and n_frame % 10_000 == 0:
@@ -279,7 +285,6 @@ class Agent:
             "Scores": [],
             "Episode_Lengths": [],
             "Action_Distribution": np.zeros(self.n_actions, dtype=int),
-            "Score_Per_Step": [],
         }
         
         original_eps = self.eps
@@ -288,7 +293,6 @@ class Agent:
         
         for ep in range(episodes):
             frame, info = env.reset()
-            frame_idx = self.memory.insert_frame(frame)
             frame_stack = deque([frame] * 4, maxlen=4)
             
             done = False
@@ -307,13 +311,12 @@ class Agent:
                     current_lives = info['lives']
                 else:
                     with torch.no_grad():
-                        action = self.act(list(frame_stack))
+                        action = self.model(torch.stack(list(frame_stack))).argmax(dim=1, keepdim=True)
                 
                 test_stats["Action_Distribution"][action] += 1
                 
                 next_frame, reward, done, info = env.step(action)
-                #next_frame_idx = self.memory.insert_frame(next_frame)
-                #frame_stack.append(next_frame_idx)
+                frame_stack.append(next_frame)
                 
                 ep_score += reward
                 ep_length += 1
@@ -329,7 +332,6 @@ class Agent:
             
             test_stats["Scores"].append(ep_score)
             test_stats["Episode_Lengths"].append(ep_length)
-            test_stats["Score_Per_Step"].append(ep_score / max(ep_length, 1))
             
             if verbose:
                 print(f"Test Episode {ep} - Score: {ep_score:.2f} - Length: {ep_length}")

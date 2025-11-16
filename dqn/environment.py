@@ -2,7 +2,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 from collections import deque
-from PIL import Image
+import torch.nn.functional as F
 
 class BreakoutWrapper(gym.Wrapper):
     def __init__(self,game: str | gym.Env = "ALE/Breakout-v5", 
@@ -31,6 +31,10 @@ class BreakoutWrapper(gym.Wrapper):
         self.device = device
         self.lives = env.unwrapped.ale.lives()
         self.crop_region = crop_region
+        
+        # Pre-allocate buffers for preprocessing to avoid repeated allocations
+        self._temp_tensor = torch.zeros((110, 84), dtype=torch.uint8, device=device)
+        self._output_buffer = torch.zeros((84, 84), dtype=torch.uint8, device=device)
 
     def step(self,action):
         total_reward = 0.0
@@ -70,22 +74,36 @@ class BreakoutWrapper(gym.Wrapper):
     def _preprocess(self, obs):
         """
         This method will take a raw frame (obs) from the environment and resize and crop.
-        Returns a single frame as numpy array (84, 84) uint8.
+        Returns a single frame as tensor (84, 84) uint8.
+        Uses PyTorch native operations for GPU-accelerated preprocessing.
         """
-        downsampling_size = (84,110)
-        img = Image.fromarray(obs)
-        img = img.resize(downsampling_size)
-        img = img.convert("L") # grayscale
-        img = np.array(img, dtype=self.dtype)
-        img = torch.from_numpy(img).to(self.device)
+        # Convert numpy array to torch tensor on device (H, W, C)
+        img = torch.from_numpy(obs).to(self.device, non_blocking=True)
+        
+        # Convert to float for interpolation, then permute to (C, H, W)
+        img = img.float().permute(2, 0, 1)  # (3, 210, 160)
+        
+        # Convert RGB to grayscale using ITU-R 601-2 luma transform (GPU-accelerated)
+        if img.shape[0] == 3:
+            img = 0.299 * img[0:1] + 0.587 * img[1:2] + 0.114 * img[2:3]  # (1, 210, 160)
+        
+        # Resize using bilinear interpolation (GPU-accelerated)
+        img = F.interpolate(img.unsqueeze(0), size=(110, 84), mode='bilinear', align_corners=False).squeeze(0)  # (1, 110, 84)
+        
+        # Remove channel dimension
+        img = img.squeeze(0)  # (110, 84)
+        
+        # Convert back to uint8 and crop into pre-allocated buffer
+        img = img.clamp(0, 255).to(torch.uint8)
+        
         if self.crop_region:
-            lower_bound,upper_bound = self.crop_region
-            img = img[lower_bound:upper_bound,:]
+            lower_bound, upper_bound = self.crop_region
+            self._output_buffer.copy_(img[lower_bound:upper_bound, :])
         else:
             cropped = img.shape[0] - 84
-            img = img[cropped:,:]
+            self._output_buffer.copy_(img[cropped:, :])
         
-        return img  # Shape: (84, 84) uint8
+        return self._output_buffer  # Shape: (84, 84) uint8
 
 
 

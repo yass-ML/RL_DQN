@@ -15,7 +15,17 @@ gym.register_envs(ale_py)
 device = "cuda" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
 game_id = "ALE/Breakout-v5"
 
-experiment_name = f"DQN_Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+hyperparameters = {
+    "learning_rate": 0.00025,
+    "gamma": 0.95,
+    "batch_size": 32,
+    "memory_capacity": 1_000_000,
+    "start_eps": 1.0,
+    "min_eps": 0.1,
+    "nb_warmup": 1_000_000,
+}
+
+experiment_name = f"DQN_Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_LR{hyperparameters['learning_rate']}_GAMMA{hyperparameters['gamma']}_BATCH{hyperparameters['batch_size']}"
 log_dir = f"runs/{experiment_name}"
 
 if __name__ == "__main__":
@@ -23,16 +33,20 @@ if __name__ == "__main__":
     n_actions = game.action_space.n
 
     model = DQN(n_actions=n_actions,device=device)
-    agent = Agent(model=model, 
-                  start_eps=1.0, 
-                  min_eps=0.1, 
-                  nb_warmup=1_000_000, 
-                  memory_capacity=330_000, 
-                  batch_size=32, 
-                  device=device, 
-                  learning_rate=0.00025,
-                  gamma=0.99,
-                  log_dir=None)
+    agent = Agent(model=model,
+                  **hyperparameters,
+                  device=device,
+                  log_dir=log_dir)
+    # agent = Agent(model=model, 
+    #               start_eps=1.0, 
+    #               min_eps=0.1, 
+    #               nb_warmup=1_000_000, 
+    #               memory_capacity=1_000_000, 
+    #               batch_size=32, 
+    #               device=device, 
+    #               learning_rate=0.00025,
+    #               gamma=0.95,
+    #               log_dir=log_dir)
     
     env = BreakoutWrapper(game=game, device=device)
     
