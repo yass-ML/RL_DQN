@@ -7,7 +7,7 @@ from dqn.model import DQN
 from dqn.replay_memory import ReplayMemory
 from dqn.environment import BreakoutWrapper as Breakout
 from torch.utils.tensorboard import SummaryWriter
-
+import random
 
 
 from torch.optim import RMSprop
@@ -75,12 +75,12 @@ class Agent:
         """
         state = self.memory.get_stacked_state(frame_indices)  # (1, 4, 84, 84)
         
-        if torch.rand(1) < self.eps:
-            return torch.randint(self.n_actions, (1, 1))
+        if np.random.rand() < self.eps:
+            return np.random.randint(0,self.n_actions)
         else:
             with torch.no_grad():
                 q_values = self.model(state)
-            return torch.argmax(q_values, dim=1, keepdim=True)
+            return torch.argmax(q_values, dim=1, keepdim=True).item()
         
         
         
@@ -114,15 +114,16 @@ class Agent:
         while n_frame < self.nb_warmup + training_steps:
             lives = env.unwrapped.ale.lives()
             episode_length = 0
+            ep_done = False
+            ep_score = 0
+            ep_loss = 0.0
+            ep_mean_q = 0.0
+            ep_learning_steps = 0
+
             frame, _ = env.reset()
             frame_idx = self.memory.insert_frame(frame)
-
             frame_stack = deque([frame_idx] * 4, maxlen=4)
-            ep_done = torch.tensor(False, device=self.device)
-            ep_score = 0
-            ep_loss = torch.tensor(0.0, device=self.device)
-            ep_mean_q = torch.tensor(0.0, device=self.device)
-            ep_learning_steps = 0
+
             while not ep_done:
                 action = self.act(frame_indices=list(frame_stack))
                 stats["Total_Frames"] = n_frame
@@ -130,24 +131,22 @@ class Agent:
 
                 next_frame,reward,ep_done,info = env.step(action)
                 next_frame_idx = self.memory.insert_frame(next_frame)
+                frame_stack.append(next_frame_idx)
                 
-  
                 
                 if end_ep_on_life_loss and "lives" in info and info["lives"] < lives:
                     lives = info["lives"]
-                    done = torch.tensor(True, device=self.device)
+                    done = True
                 else:
-                    done = torch.tensor(False, device=self.device)
+                    done = False
 
                 if self.eps > self.min_eps:
                     self.eps += self.eps_decay
                 
                 # Clip reward for training stability
-                reward_clipped = torch.clip(reward, -1.0, 1.0)
+                reward_clipped = np.clip(reward, -1.0, 1.0)
                 self.memory.insert_transition(next_frame_idx=next_frame_idx, action=action, reward=reward_clipped, done=done, episode_done=ep_done)
                 
-
-                frame_stack.append(next_frame_idx)
                 ep_score += reward
                 episode_length += 1
 
@@ -164,11 +163,10 @@ class Agent:
 
                     
                     loss.backward()
-                    #torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=10.0)
                     self.optimizer.step()
 
-                    ep_loss += loss
-                    ep_mean_q += q_states_b.mean()
+                    ep_loss += loss.item()
+                    ep_mean_q += q_states_b.mean().item()
                     stats["Learning_Steps"] += 1
                     ep_learning_steps += 1
 
@@ -176,10 +174,10 @@ class Agent:
                 
 
             
-            stats["Scores"].append(ep_score.item())
+            stats["Scores"].append(ep_score)
             stats["Episode_Lengths"].append(episode_length)
-            stats["Losses"].append(ep_loss.item() / max(ep_learning_steps,1))
-            stats["Q_Values"].append(ep_mean_q.item() / max(ep_learning_steps,1))
+            stats["Losses"].append(ep_loss / max(ep_learning_steps,1))
+            stats["Q_Values"].append(ep_mean_q / max(ep_learning_steps,1))
 
             if self.writer:
                 self.writer.add_scalar('Episode/score', stats["Scores"][-1], ep)
