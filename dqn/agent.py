@@ -9,6 +9,7 @@ from dqn.environment import BreakoutWrapper as Breakout
 from torch.utils.tensorboard import SummaryWriter
 
 
+
 from torch.optim import RMSprop
 from tqdm import tqdm
 
@@ -105,7 +106,6 @@ class Agent:
         if not training_steps:
             training_steps = 9 * self.nb_warmup # 10% warmup, 90% training
 
-        
         episode_length = 0
         n_frame = 0
         pbar = tqdm(total=self.nb_warmup + training_steps)
@@ -118,10 +118,10 @@ class Agent:
             frame_idx = self.memory.insert_frame(frame)
 
             frame_stack = deque([frame_idx] * 4, maxlen=4)
-            ep_done  = False
+            ep_done = torch.tensor(False, device=self.device)
             ep_score = 0
-            ep_loss = torch.tensor(0.0).to(self.device)
-            ep_mean_q = torch.tensor(0.0).to(self.device)
+            ep_loss = torch.tensor(0.0, device=self.device)
+            ep_mean_q = torch.tensor(0.0, device=self.device)
             ep_learning_steps = 0
             while not ep_done:
                 action = self.act(frame_indices=list(frame_stack))
@@ -130,32 +130,31 @@ class Agent:
 
                 next_frame,reward,ep_done,info = env.step(action)
                 next_frame_idx = self.memory.insert_frame(next_frame)
+                
+  
+                
                 if end_ep_on_life_loss and "lives" in info and info["lives"] < lives:
                     lives = info["lives"]
-                    done = torch.tensor(True).to(self.device)
+                    done = torch.tensor(True, device=self.device)
                 else:
-                    done = ep_done
+                    done = torch.tensor(False, device=self.device)
 
                 if self.eps > self.min_eps:
                     self.eps += self.eps_decay
                 
                 # Clip reward for training stability
                 reward_clipped = torch.clip(reward, -1.0, 1.0)
-                self.memory.insert_transition(next_frame_idx=next_frame_idx,action=action,reward=reward_clipped,done=done)
+                self.memory.insert_transition(next_frame_idx=next_frame_idx, action=action, reward=reward_clipped, done=done, episode_done=ep_done)
                 
 
                 frame_stack.append(next_frame_idx)
-
-                ep_done = done
                 ep_score += reward
                 episode_length += 1
 
-                # Sample and train every 4 frames
-                if self.memory.can_sample(batch_size=self.batch_size) and n_frame % 4 == 0:
-
+                if self.memory.can_sample(batch_size=self.batch_size):
+                    self.model.zero_grad()
                     state_b, action_b, reward_b, done_b, next_state_b = self.memory.sample(self.batch_size)
                     q_states_b = self.model(state_b).gather(1, action_b)
-
                     with torch.no_grad():
                         next_q_states_b = self.target_model(next_state_b) if self.target_model else self.model(next_state_b)
 
@@ -163,9 +162,9 @@ class Agent:
                     target_b = reward_b + self.gamma * (1 - done_b.float()) * next_q_states_b
                     loss = F.mse_loss(target=target_b, input=q_states_b)
 
-                    self.model.zero_grad()
+                    
                     loss.backward()
-                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=10.0)
+                    #torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=10.0)
                     self.optimizer.step()
 
                     ep_loss += loss

@@ -13,7 +13,8 @@ class ReplayMemory:
         # Transition data (aligned with frames)
         self.actions = torch.zeros((capacity, 1), dtype=torch.int, device=device) #action[i]: action taken to go from frame[i-1] to frame[i]
         self.rewards = torch.zeros((capacity, 1), dtype=torch.float32, device=device) #reward[i]: reward received after taking action at frame[i-1]
-        self.dones = torch.zeros((capacity, 1), dtype=torch.bool, device=device) #done[i]: whether episode ended at frame[i]
+        self.dones = torch.zeros((capacity, 1), dtype=torch.bool, device=device) #done[i]: whether life ended at frame[i] (used for Bellman)
+        self.episode_dones = torch.zeros((capacity, 1), dtype=torch.bool, device=device) #episode_dones[i]: whether true episode ended at frame[i]
 
         # Circular buffer state
         self.write_pos = 0  # Current write position
@@ -33,11 +34,12 @@ class ReplayMemory:
         return frame_idx
     
 
-    def insert_transition(self, next_frame_idx, action, reward, done):
+    def insert_transition(self, next_frame_idx, action, reward, done, episode_done):
         assert next_frame_idx < self.capacity, f"index {next_frame_idx} above capacity {self.capacity}"
         self.actions[next_frame_idx] = action
         self.rewards[next_frame_idx] = reward
         self.dones[next_frame_idx] = done
+        self.episode_dones[next_frame_idx] = episode_done
             
         
         
@@ -59,7 +61,7 @@ class ReplayMemory:
         # Find if any of the first 3 frames are terminal
         num_to_pad = 0
         for i in range(stack_size - 1):  # Don't check the last frame
-            if self.dones[frame_indices[i]]:  # Episode ended at this frame
+            if self.episode_dones[frame_indices[i]]:  # True episode ended at this frame
                 num_to_pad = i + 1  # Pad all frames up to and including this one
                 break
         
@@ -91,10 +93,10 @@ class ReplayMemory:
         assert self.can_sample(batch_size)
 
         # Can only sample indices where next frame exists (i+1 must be valid)
-        # AND the current frame is not terminal (so i+1 is meaningful)
+        # AND the current frame is not a true episode end (so i+1 is meaningful)
         frame_indices = torch.arange(self.size - 1, device=self.device)  # Can't sample last frame
-        dones_mask = self.dones[:self.size - 1].squeeze(-1)
-        non_terminal_indices = frame_indices[~dones_mask]
+        episode_dones_mask = self.episode_dones[:self.size - 1].squeeze(-1)
+        non_terminal_indices = frame_indices[~episode_dones_mask]
 
         # Filter indices to avoid wraparound issues
         if self.size < self.capacity:
@@ -141,13 +143,13 @@ class ReplayMemory:
         check_offsets = torch.tensor([-3, -2, -1], device=self.device)
         check_indices = indices.unsqueeze(1) + check_offsets  # FIXED: removed % self.capacity to prevent wraparound
         # check_indices = (indices.unsqueeze(1) + check_offsets) % self.capacity  # OLD: caused wraparound issues
-        dones_check = self.dones[check_indices].squeeze(-1)  # (batch_size, 3)
+        episode_dones_check = self.episode_dones[check_indices].squeeze(-1)  # (batch_size, 3) (batch_size, 3)
         
-        dones_flipped = dones_check.flip(dims=[1])
-        has_boundary = dones_check.any(dim=1)
+        episode_dones_flipped = episode_dones_check.flip(dims=[1])
+        has_boundary = episode_dones_check.any(dim=1)
         
         boundary_pos = torch.where(has_boundary,
-                                dones_flipped.long().argmax(dim=1),
+                                episode_dones_flipped.long().argmax(dim=1),
                                 torch.full((batch_size,), 3, dtype=torch.long, device=self.device))
         
         num_pad = torch.clamp(3 - boundary_pos, min=0, max=3)
@@ -187,5 +189,5 @@ class ReplayMemory:
 
     
 
-    def can_sample(self,batch_size, factor=50):
+    def can_sample(self,batch_size, factor=1):
         return self.size >= batch_size * factor
