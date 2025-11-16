@@ -17,13 +17,10 @@ class DQN(torch.nn.Module):
         self.relu3 = torch.nn.ReLU()
         self.output = torch.nn.Linear(in_features=256, out_features=n_actions)
 
-        #self.dropout = torch.nn.Dropout(p=0.2)
-
         self.to(device)
 
 
     def forward(self,x):
-        x = x.to(self.device)
         x = self.relu1(self.conv1(x))
         x = self.relu2(self.conv2(x))
         x = x.view(x.size(0), -1)
