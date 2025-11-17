@@ -62,25 +62,27 @@ class Agent:
 
 
     
-    def act(self, frame_indices: list) -> int:
-        """
-        Select action based on a list of 4 frame indices.
+    def act(self, **kwargs) -> int:
+
+        if "frame_indices" in kwargs:
+            frame_indices = kwargs["frame_indices"]
+
+            state = self.memory.get_stacked_state(frame_indices)  # (1, 4, 84, 84)
         
-        Args:
-            frame_indices: List of 4 frame indices [idx-3, idx-2, idx-1, idx] 
-                        representing the current state
-        
-        Returns:
-            Action as integer (not tensor, for consistency)
-        """
-        state = self.memory.get_stacked_state(frame_indices)  # (1, 4, 84, 84)
-        
+        elif "state" in kwargs:
+            state = kwargs["state"]  # (1, 4, 84, 84)
+        else:
+            raise ValueError("Either 'frame_indices' or 'state' must be provided to act() method.")
+            
         if np.random.rand() < self.eps:
             return np.random.randint(0,self.n_actions)
         else:
             with torch.no_grad():
                 q_values = self.model(state)
             return torch.argmax(q_values, dim=1, keepdim=True).item()
+
+            
+    
         
         
         
@@ -257,14 +259,12 @@ class Agent:
     def test(self, 
              env: Breakout, 
              episodes: int = 5, 
-             force_fire: bool = False,
              timeout: bool = False,
              test_eps : float = 0.05,
              render: bool = False, 
              save_video: bool = False, 
              video_folder: str = "videos",
              verbose: bool = True) -> dict:
-        #TODO FIX
         """
         Test the agent and return comprehensive evaluation metrics.
         
@@ -289,30 +289,25 @@ class Agent:
         self.model.eval()
         
         for ep in range(episodes):
-            frame, info = env.reset()
+            frame, _ = env.reset()
             frame_stack = deque([frame] * 4, maxlen=4)
             
             done = False
             ep_score = 0
             ep_length = 0
-            current_lives = info.get('lives', 5)
             steps_since_reward = 0
             max_idle_steps = 2500  # Timeout if no reward for 2500 steps
             
             while not done:
                 if render:
                     env.render()
-                
-                if force_fire and'lives' in info and info['lives'] < current_lives:
-                    action = 1  # FIRE action
-                    current_lives = info['lives']
-                else:
-                    with torch.no_grad():
-                        action = self.model(torch.stack(list(frame_stack))).argmax(dim=1, keepdim=True)
+                state = torch.stack(list(frame_stack), dim=0).unsqueeze(0).to(self.device)  # (1, 4, 84, 84)
+
+                action = self.act(state=state)
                 
                 test_stats["Action_Distribution"][action] += 1
                 
-                next_frame, reward, done, info = env.step(action)
+                next_frame, reward, done, _ = env.step(action)
                 frame_stack.append(next_frame)
                 
                 ep_score += reward

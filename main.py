@@ -15,6 +15,8 @@ gym.register_envs(ale_py)
 device = "cuda" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
 game_id = "ALE/Breakout-v5"
 
+print(f"Using device: {device}")
+
 hyperparameters = {
     "learning_rate": 0.00025,
     "gamma": 0.95,
@@ -37,16 +39,7 @@ if __name__ == "__main__":
                   **hyperparameters,
                   device=device,
                   log_dir=log_dir)
-    # agent = Agent(model=model, 
-    #               start_eps=1.0, 
-    #               min_eps=0.1, 
-    #               nb_warmup=1_000_000, 
-    #               memory_capacity=1_000_000, 
-    #               batch_size=32, 
-    #               device=device, 
-    #               learning_rate=0.00025,
-    #               gamma=0.95,
-    #               log_dir=log_dir)
+
     
     env = BreakoutWrapper(game=game, device=device)
     
