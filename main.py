@@ -66,7 +66,7 @@ if __name__ == "__main__":
         json.dump(settings, f, indent=4)
 
 
-    test_env = BreakoutWrapper(game="ALE/Breakout-v5", device=device, render_mode="human", zeros_init=agent.zeros_init, crop_region=agent.crop_region)
+    test_env = BreakoutWrapper(game="ALE/Breakout-v5", device=device, render_mode="human", crop_region=agent.crop_region)
     test_stats = agent.test(test_env, episodes=5, render=True)
     with open("test_stats.json", "w") as f:
         json.dump(test_stats, f, indent=4)

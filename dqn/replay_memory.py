@@ -39,7 +39,7 @@ class ReplayMemory:
         self.actions[next_frame_idx] = action
         self.rewards[next_frame_idx] = reward
         self.dones[next_frame_idx] = done
-        self.episode_dones[next_frame_idx] = episode_done
+        # self.episode_dones[next_frame_idx] = episode_done
             
         
         
@@ -110,6 +110,7 @@ class ReplayMemory:
         # Get all indices in valid range where episode_dones is False
         candidate_indices = torch.arange(valid_start, valid_end, device=self.device)
         non_terminal_mask = ~self.episode_dones[candidate_indices]
+        #non_terminal_mask = ~self.dones[candidate_indices]
         non_terminal_indices = candidate_indices[non_terminal_mask]
         
         # Vectorized check: for each index, check if any of the 3 previous frames have episode_dones
@@ -118,7 +119,8 @@ class ReplayMemory:
         prev_indices = non_terminal_indices.unsqueeze(1) - offsets  # (N, 3)
         
         # Get episode_dones for all previous frames: (N, 3)
-        prev_episode_dones = self.episode_dones[prev_indices]
+        #prev_episode_dones = self.episode_dones[prev_indices]
+        prev_episode_dones = self.dones[prev_indices]
         
         # Valid if DONE of the 3 previous frames are episode terminals
         # Use .any(dim=1) to check if any of the 3 frames are True
@@ -139,9 +141,10 @@ class ReplayMemory:
         next_states = self.frames[next_state_indices].float() / 255.0  # (batch_size, 4, 84, 84)
         
         # Gather transition data
-        actions = self.actions[sampled_indices].unsqueeze(1)  # (batch_size, 1)
-        rewards = self.rewards[sampled_indices].unsqueeze(1)  # (batch_size, 1)
-        dones = self.dones[sampled_indices].unsqueeze(1)  # (batch_size, 1)
+        transition_indices = sampled_indices + 1
+        actions = self.actions[transition_indices].unsqueeze(1)  # (batch_size, 1)
+        rewards = self.rewards[transition_indices].unsqueeze(1)  # (batch_size, 1)
+        dones = self.dones[transition_indices].unsqueeze(1)  # (batch_size, 1)
         
         return states, actions, rewards, dones, next_states
 
