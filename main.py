@@ -40,9 +40,9 @@ if __name__ == "__main__":
                   device=device,
                   log_dir=log_dir)
 
-    
+
     env = BreakoutWrapper(game=game, device=device)
-    
+
     stats = agent.train(env, training_steps=9_000_000, eval_interval=50, end_ep_on_life_loss=True)
     with open("stats.json", "w") as f:
         json.dump(stats, f, indent=4)

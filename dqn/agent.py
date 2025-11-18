@@ -16,33 +16,33 @@ from tqdm import tqdm
 MODEL_SAVE_PATH="models/"
 
 class Agent:
-    def __init__(self, 
+    def __init__(self,
                  model: DQN,
-                 start_eps: float = 1.0, 
+                 start_eps: float = 1.0,
                  min_eps: float = 0.1,
                  gamma: float = 0.9,
                  nb_warmup: int = 10000,
                  memory_capacity: int = 20_000,
-                 batch_size: int = 32, 
+                 batch_size: int = 32,
                  learning_rate: float = 0.00025,
                  optimizer: torch.optim.Optimizer = RMSprop,
                  device: str = "cpu",
                  use_target_model: bool = False,
                  log_dir: str | None = None
                  ):
-        
+
         self.model = model
         self.model = self.model.to(device)
         self.device = device
         self.memory = ReplayMemory(capacity=memory_capacity, device=device)
-        
+
         self.n_actions = self.model.n_actions
         self.nb_warmup = nb_warmup
         self.batch_size = batch_size
         self.lr = learning_rate
         self.use_target_model = use_target_model
 
-        
+
 
         if use_target_model:
             self.target_model = DQN(n_actions=self.n_actions,device=device)
@@ -54,26 +54,26 @@ class Agent:
         self.start_eps, self.eps, self.min_eps = start_eps, start_eps ,min_eps
         self.eps_decay = (min_eps - start_eps) / self.nb_warmup
 
-    
+
         self.gamma = gamma
         self.optimizer = optimizer(self.model.parameters(), lr = self.lr)
 
         self.writer = SummaryWriter(log_dir=log_dir) if log_dir else None
 
 
-    
+
     def act(self, **kwargs) -> int:
 
         if "frame_indices" in kwargs:
             frame_indices = kwargs["frame_indices"]
 
             state = self.memory.get_stacked_state(frame_indices)  # (1, 4, 84, 84)
-        
+
         elif "state" in kwargs:
             state = kwargs["state"]  # (1, 4, 84, 84)
         else:
             raise ValueError("Either 'frame_indices' or 'state' must be provided to act() method.")
-            
+
         if np.random.rand() < self.eps:
             return np.random.randint(0,self.n_actions)
         else:
@@ -81,26 +81,26 @@ class Agent:
                 q_values = self.model(state)
             return torch.argmax(q_values, dim=1, keepdim=True).item()
 
-            
-    
-        
-        
-        
-    def train(self, 
+
+
+
+
+
+    def train(self,
               env: Breakout,
               training_steps: int | None = None,
               eval_interval: int = 50,
               end_ep_on_life_loss: bool = False):
-        
+
         stats = {
-            "Scores": [], 
-            "AvgScores": [], 
+            "Scores": [],
+            "AvgScores": [],
             "EpsCheckpoint": [],
-            "Losses": [],           
+            "Losses": [],
             "AvgLosses": [],
             "AvgQ_Values": [],
-            "Q_Values": [], 
-            "Episode_Lengths": [], 
+            "Q_Values": [],
+            "Episode_Lengths": [],
             "Learning_Steps": 0,
             "Total_Frames": 0
         }
@@ -134,8 +134,8 @@ class Agent:
                 next_frame,reward,ep_done,info = env.step(action)
                 next_frame_idx = self.memory.insert_frame(next_frame)
                 frame_stack.append(next_frame_idx)
-                
-                
+
+
                 if end_ep_on_life_loss and "lives" in info and info["lives"] < lives:
                     lives = info["lives"]
                     done = True
@@ -144,11 +144,11 @@ class Agent:
 
                 if self.eps > self.min_eps:
                     self.eps += self.eps_decay
-                
+
                 # Clip reward for training stability
                 reward_clipped = np.clip(reward, -1.0, 1.0)
                 self.memory.insert_transition(next_frame_idx=next_frame_idx, action=action, reward=reward_clipped, done=done, episode_done=ep_done)
-                
+
                 ep_score += reward
                 episode_length += 1
 
@@ -163,7 +163,7 @@ class Agent:
                     target_b = reward_b + self.gamma * (1 - done_b.float()) * next_q_states_b
                     loss = F.mse_loss(target=target_b, input=q_states_b)
 
-                    
+
                     loss.backward()
                     self.optimizer.step()
 
@@ -173,9 +173,9 @@ class Agent:
                     ep_learning_steps += 1
 
 
-                
 
-            
+
+
             stats["Scores"].append(ep_score)
             stats["Episode_Lengths"].append(episode_length)
             stats["Losses"].append(ep_loss / max(ep_learning_steps,1))
@@ -192,7 +192,7 @@ class Agent:
 
             if len(stats["Scores"]) >= 100 and ep % eval_interval == 0 and ep != 0:
                 recent_avg = torch.mean(torch.tensor(stats["Scores"][-100:]))
-                
+
                 if not hasattr(self, 'best_score') or recent_avg > self.best_score:
                     self.best_score = recent_avg
                     self.model.save(f"{MODEL_SAVE_PATH}best_model.pth")
@@ -226,7 +226,7 @@ class Agent:
                 "ε": f"{self.eps:.3f}"
             })
             pbar.update(episode_length)
-            
+
             if ep % 10 == 0:
                 self.model.save(f"{MODEL_SAVE_PATH}latest.pth")
 
@@ -234,7 +234,7 @@ class Agent:
                 avg_loss_str = f"{avg_loss:.4f}" if avg_loss is not None else "N/A"
                 avg_q_str = f"{avg_q_value:.2f}" if avg_q_value is not None else "N/A"
                 avg_eplen_str = f"{avg_episode_length:.1f}" if avg_episode_length is not None else "N/A"
-                
+
                 tqdm.write(f"\n{'='*70}")
                 tqdm.write(f"Episode {ep} | Score: {ep_score:.2f} | AvgScore (100 ep): {avg_score_str}")
                 tqdm.write(f" AvgLoss (100 ep): {avg_loss_str} | AvgQ (100 ep): {avg_q_str} | AvgEpLen (100 ep): {avg_eplen_str}")
@@ -247,34 +247,34 @@ class Agent:
             if ep % 1000 == 0:
                 self.model.save(save_path=f"{MODEL_SAVE_PATH}dqn_model_ep{ep}.pth")
 
-            
+
             ep+=1
-            
+
         pbar.close()
         if self.writer:
             self.writer.close()
 
         return stats
-    
-    def test(self, 
-             env: Breakout, 
-             episodes: int = 5, 
+
+    def test(self,
+             env: Breakout,
+             episodes: int = 5,
              timeout: bool = False,
              test_eps : float = 0.05,
-             render: bool = False, 
-             save_video: bool = False, 
+             render: bool = False,
+             save_video: bool = False,
              video_folder: str = "videos",
              verbose: bool = True) -> dict:
         """
         Test the agent and return comprehensive evaluation metrics.
-        
+
         Args:
             env: Environment to test on
             episodes: Number of test episodes
             render: Whether to render during testing
             save_video: Whether to save video recordings
             video_folder: Folder to save videos
-        
+
         Returns:
             dict: Comprehensive test statistics
         """
@@ -283,36 +283,36 @@ class Agent:
             "Episode_Lengths": [],
             "Action_Distribution": np.zeros(self.n_actions, dtype=int),
         }
-        
+
         original_eps = self.eps
         self.eps = test_eps # same eps as in paper during evaluation
         self.model.eval()
-        
+
         for ep in range(episodes):
             frame, _ = env.reset()
             frame_stack = deque([frame] * 4, maxlen=4)
-            
+
             done = False
             ep_score = 0
             ep_length = 0
             steps_since_reward = 0
             max_idle_steps = 2500  # Timeout if no reward for 2500 steps
-            
+
             while not done:
                 if render:
                     env.render()
                 state = torch.stack(list(frame_stack), dim=0).unsqueeze(0).to(self.device)  # (1, 4, 84, 84)
 
                 action = self.act(state=state)
-                
+
                 test_stats["Action_Distribution"][action] += 1
-                
+
                 next_frame, reward, done, _ = env.step(action)
                 frame_stack.append(next_frame)
-                
+
                 ep_score += reward
                 ep_length += 1
-                
+
                 if timeout:
                     if reward != 0:
                         steps_since_reward = 0
@@ -321,22 +321,22 @@ class Agent:
                         if steps_since_reward >= max_idle_steps:
                             print(f"  Episode {ep} timed out after {max_idle_steps} idle steps")
                             break
-            
+
             test_stats["Scores"].append(ep_score)
             test_stats["Episode_Lengths"].append(ep_length)
-            
+
             if verbose:
                 print(f"Test Episode {ep} - Score: {ep_score:.2f} - Length: {ep_length}")
-        
+
 
         self.eps = original_eps
         self.model.train()
-        
+
         test_stats["Average_Score"] = np.mean(test_stats["Scores"])
         test_stats["Std_Return"] = np.std(test_stats["Scores"])
         test_stats["Average_Episode_Length"] = np.mean(test_stats["Episode_Lengths"])
         test_stats["Action_Distribution"] = list(test_stats["Action_Distribution"] / test_stats["Action_Distribution"].sum())
-        
+
 
         if verbose:
             print(f"\n{'='*60}")
@@ -345,15 +345,5 @@ class Agent:
             print(f"  Average Episode Length: {test_stats['Average_Episode_Length']:.1f}")
             print(f"  Action Distribution: {test_stats['Action_Distribution']}")
             print(f"\n{'='*60}")
-        
+
         return test_stats
-
-
-
-
-
-
-
-
-
-
