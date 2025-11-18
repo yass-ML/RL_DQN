@@ -15,7 +15,9 @@ class ReplayMemory:
         self.rewards = torch.zeros((capacity, ), dtype=torch.float32, device=device) #reward[i]: reward received after taking action at frame[i-1]
         self.dones = torch.zeros((capacity, ), dtype=torch.bool, device=device) #done[i]: whether life ended at frame[i] (used for Bellman)
         self.episode_dones = torch.zeros((capacity, ), dtype=torch.bool, device=device) #episode_dones[i]: whether true episode ended at frame[i]
-
+        self.previous_offsets = torch.tensor([1, 2, 3], device=self.device)
+        self.next_state_offsets = torch.arange(-3, 1, device=self.device)
+        self.state_offsets = torch.arange(-4, 0, device=self.device)
         # Circular buffer state
         self.write_pos = 0  # Current write position
         self.size = 0      # Number of valid entries (up to capacity)
@@ -39,7 +41,7 @@ class ReplayMemory:
         self.actions[next_frame_idx] = action
         self.rewards[next_frame_idx] = reward
         self.dones[next_frame_idx] = done
-        # self.episode_dones[next_frame_idx] = episode_done
+        self.episode_dones[next_frame_idx] = episode_done
 
 
 
@@ -60,33 +62,6 @@ class ReplayMemory:
         return self.frames[frame_indices].unsqueeze(0).float() / 255.0
 
 
-        # # Check for episode boundaries in the list
-        # # Find if any of the first 3 frames are terminal
-        # num_to_pad = 0
-        # for i in range(stack_size - 1):  # Don't check the last frame
-        #     if self.episode_dones[frame_indices[i]]:  # True episode ended at this frame
-        #         num_to_pad = i + 1  # Pad all frames up to and including this one
-        #         break
-
-        # # Get the valid frames (after episode boundary)
-        # if num_to_pad > 0:
-        #     valid_indices = frame_indices[num_to_pad:]  # Frames from current episode
-        #     valid_frames = self.frames[valid_indices]  # Shape: (stack_size - num_to_pad, 1, 84, 84)
-
-        #     # Create zero padding
-        #     padding = torch.zeros((num_to_pad, 1, 84, 84), dtype=torch.uint8, device=self.device)
-
-        #     # Concatenate: padding first, then valid frames
-        #     stacked = torch.cat([padding, valid_frames], dim=0)  # Shape: (stack_size, 1, 84, 84)
-        # else:
-        #     # No padding needed, use all frames
-        #     stacked = self.frames[frame_indices]  # Shape: (stack_size, 1, 84, 84)
-
-        # # Reshape and convert to float32 [0, 1]
-        # stacked = stacked.squeeze(1).unsqueeze(0)  # Shape: (1, stack_size, 84, 84)
-        # stacked = stacked.float() / 255.0
-
-        # return stacked
 
     def __len__(self) -> int:
         return self.size
@@ -115,12 +90,12 @@ class ReplayMemory:
 
         # Vectorized check: for each possible index (next_state), check if any of the 3 previous frames have done flags. If so, we can't sample them
         # Create indices for all 3 previous frames at once: (N, 3) where N = len(non_terminal_indices)
-        offsets = torch.tensor([1, 2, 3], device=self.device)  # Check idx-1, idx-2, idx-3
-        prev_indices = candidate_indices.unsqueeze(1) - offsets  # (N, 3)
+        #offsets = torch.tensor([1, 2, 3], device=self.device)  # Check idx-1, idx-2, idx-3
+        prev_indices = candidate_indices.unsqueeze(1) - self.previous_offsets  # (N, 3)
 
         # Get episode_dones for all previous frames of possible next_states from candidate_indices: (N, 3)
-        prev_episode_dones = self.episode_dones[prev_indices]
-        # prev_episode_dones = self.dones[prev_indices]
+        # prev_episode_dones = self.episode_dones[prev_indices]
+        prev_episode_dones = self.dones[prev_indices]
 
         # Valid if DONE of the 3 previous frames are episode terminals
         # Use .any(dim=1) to check if any of the 3 frames are True
@@ -133,11 +108,11 @@ class ReplayMemory:
         sampled_indices = valid_indices[sampled_positions]
 
         # Gather next states: frames at [idx-3, idx-2, idx-1, idx]
-        next_state_indices = sampled_indices.unsqueeze(1) + torch.arange(-3, 1, device=self.device)  # (batch_size, 4)
+        next_state_indices = sampled_indices.unsqueeze(1) + self.next_state_offsets  # (batch_size, 4)
         next_states = self.frames[next_state_indices].float() / 255.0  # (batch_size, 4, 84, 84)
 
         # Gather states: frames at [idx-4, idx-3, idx-2, idx-1]
-        state_indices = sampled_indices.unsqueeze(1) + torch.arange(-4, 0, device=self.device)
+        state_indices = sampled_indices.unsqueeze(1) + self.state_offsets  # (batch_size, 4)
         states = self.frames[state_indices].float() / 255.0  # (batch_size, 4, 84, 84)
 
         # Gather transition data

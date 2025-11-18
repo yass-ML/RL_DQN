@@ -10,6 +10,8 @@ from dqn.environment import BreakoutWrapper
 
 from gymnasium.wrappers import RecordVideo
 
+#vscode remote connection. Modified using tailescale net
+
 gym.register_envs(ale_py)
 
 device = "cuda" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
@@ -24,7 +26,8 @@ hyperparameters = {
     "memory_capacity": 1_000_000,
     "start_eps": 1.0,
     "min_eps": 0.1,
-    "nb_warmup": 1_000_000,
+    "nb_warmup": 0,
+    "nb_annealing": 1_000_000
 }
 
 experiment_name = f"DQN_Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_LR{hyperparameters['learning_rate']}_GAMMA{hyperparameters['gamma']}_BATCH{hyperparameters['batch_size']}"
@@ -38,7 +41,8 @@ if __name__ == "__main__":
     agent = Agent(model=model,
                   **hyperparameters,
                   device=device,
-                  log_dir=log_dir)
+                  log_dir=log_dir,
+                  )
 
 
     env = BreakoutWrapper(game=game, device=device)

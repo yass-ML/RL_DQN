@@ -21,7 +21,8 @@ class Agent:
                  start_eps: float = 1.0,
                  min_eps: float = 0.1,
                  gamma: float = 0.9,
-                 nb_warmup: int = 10000,
+                 nb_warmup: int = 50_000,
+                 nb_annealing: int = 1_000_000,
                  memory_capacity: int = 20_000,
                  batch_size: int = 32,
                  learning_rate: float = 0.00025,
@@ -38,6 +39,7 @@ class Agent:
 
         self.n_actions = self.model.n_actions
         self.nb_warmup = nb_warmup
+        self.nb_annealing = nb_annealing
         self.batch_size = batch_size
         self.lr = learning_rate
         self.use_target_model = use_target_model
@@ -52,7 +54,7 @@ class Agent:
             self.target_model = None
 
         self.start_eps, self.eps, self.min_eps = start_eps, start_eps ,min_eps
-        self.eps_decay = (min_eps - start_eps) / self.nb_warmup
+        self.eps_decay = (min_eps - start_eps) / self.nb_annealing
 
 
         self.gamma = gamma
@@ -106,14 +108,17 @@ class Agent:
         }
 
         if not training_steps:
-            training_steps = 9 * self.nb_warmup # 10% warmup, 90% training
+            training_steps = 9 * self.nb_annealing # 10% warmup, 90% training
 
         episode_length = 0
         n_frame = 0
-        pbar = tqdm(total=self.nb_warmup + training_steps)
+        pbar = tqdm(total=self.nb_annealing + training_steps)
         ep = 0
 
-        while n_frame < self.nb_warmup + training_steps:
+
+        total_steps = self.nb_warmup + self.nb_annealing + training_steps
+
+        while n_frame < total_steps:
             lives = env.unwrapped.ale.lives()
             episode_length = 0
             ep_done = False
@@ -135,15 +140,10 @@ class Agent:
                 next_frame_idx = self.memory.insert_frame(next_frame)
                 frame_stack.append(next_frame_idx)
 
-
+                done = ep_done
                 if end_ep_on_life_loss and "lives" in info and info["lives"] < lives:
                     lives = info["lives"]
                     done = True
-                else:
-                    done = False
-
-                if self.eps > self.min_eps:
-                    self.eps += self.eps_decay
 
                 # Clip reward for training stability
                 reward_clipped = np.clip(reward, -1.0, 1.0)
@@ -152,19 +152,22 @@ class Agent:
                 ep_score += reward
                 episode_length += 1
 
-                if self.memory.can_sample(batch_size=self.batch_size):
-                    self.model.zero_grad()
+                if n_frame < self.nb_warmup and self.memory.can_sample(batch_size=self.batch_size):
+                    if self.eps > self.min_eps:
+                        self.eps += self.eps_decay
+
                     state_b, action_b, reward_b, done_b, next_state_b = self.memory.sample(self.batch_size)
                     q_states_b = self.model(state_b).gather(1, action_b)
                     with torch.no_grad():
                         next_q_states_b = self.target_model(next_state_b) if self.target_model else self.model(next_state_b)
 
-                    next_q_states_b = torch.max(next_q_states_b,dim=-1, keepdim=True)[0]
+                    next_q_states_b = torch.max(next_q_states_b,dim=-1)[0]
                     target_b = reward_b + self.gamma * (1 - done_b.float()) * next_q_states_b
                     loss = F.mse_loss(target=target_b, input=q_states_b)
 
-
+                    self.model.zero_grad()
                     loss.backward()
+                    torch.nn.utils.clip_norm_(self.model.parameters(), 10)
                     self.optimizer.step()
 
                     ep_loss += loss.item()
