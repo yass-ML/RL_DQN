@@ -11,13 +11,13 @@ class ReplayMemory:
         self.frames = torch.zeros((capacity, 84, 84), dtype=torch.uint8, device=device)
 
         # Transition data (aligned with frames)
-        self.actions = torch.zeros((capacity, ), dtype=torch.int, device=device) #action[i]: action taken to go from frame[i-1] to frame[i]
+        self.actions = torch.zeros((capacity, ), dtype=torch.long, device=device) #action[i]: action taken to go from frame[i-1] to frame[i]
         self.rewards = torch.zeros((capacity, ), dtype=torch.float32, device=device) #reward[i]: reward received after taking action at frame[i-1]
         self.dones = torch.zeros((capacity, ), dtype=torch.bool, device=device) #done[i]: whether life ended at frame[i] (used for Bellman)
         self.episode_dones = torch.zeros((capacity, ), dtype=torch.bool, device=device) #episode_dones[i]: whether true episode ended at frame[i]
-        self.previous_offsets = torch.tensor([1, 2, 3], device=self.device)
-        self.next_state_offsets = torch.arange(-3, 1, device=self.device)
-        self.state_offsets = torch.arange(-4, 0, device=self.device)
+        self.previous_offsets = torch.tensor([1, 2, 3], device=self.device, dtype=torch.long)
+        self.next_state_offsets = torch.tensor([-2,-1,0,1], device=self.device, dtype=torch.long)
+        self.state_offsets = torch.tensor([-3,-2,-1,0], device=self.device,dtype=torch.long)
         # Circular buffer state
         self.write_pos = 0  # Current write position
         self.size = 0      # Number of valid entries (up to capacity)
@@ -36,12 +36,12 @@ class ReplayMemory:
         return frame_idx
 
 
-    def insert_transition(self, next_frame_idx, action, reward, done, episode_done):
-        assert next_frame_idx < self.capacity, f"index {next_frame_idx} above capacity {self.capacity}"
-        self.actions[next_frame_idx] = action
-        self.rewards[next_frame_idx] = reward
-        self.dones[next_frame_idx] = done
-        self.episode_dones[next_frame_idx] = episode_done
+    def insert_transition(self, frame_idx, action, reward, done, episode_done):
+        assert frame_idx < self.capacity, f"index {frame_idx} above capacity {self.capacity}"
+        self.actions[frame_idx] = action
+        self.rewards[frame_idx] = reward
+        self.dones[frame_idx] = done
+        self.episode_dones[frame_idx] = episode_done
 
 
 
@@ -84,6 +84,22 @@ class ReplayMemory:
 
         # Get all indices in valid range where episode_dones is False
         candidate_indices = torch.arange(valid_start, valid_end, device=self.device)
+
+        # NEW: Exclude wraparound region when buffer is full
+        if self.size == self.capacity:
+            # Exclude indices near write_pos to avoid wraparound discontinuity
+            # Cannot sample from [write_pos-1, write_pos+3] (5 indices total)
+            exclude_start = (self.write_pos - 1) % self.capacity
+            exclude_end = (self.write_pos + 4) % self.capacity
+
+            if exclude_start < exclude_end:
+                # Normal case: exclude middle region
+                mask = (candidate_indices < exclude_start) | (candidate_indices >= exclude_end)
+            else:
+                # Wraparound case: exclude region that wraps
+                mask = (candidate_indices >= exclude_end) & (candidate_indices < exclude_start)
+
+        candidate_indices = candidate_indices[mask]
         # non_terminal_mask = ~self.episode_dones[candidate_indices]
         # non_terminal_mask = ~self.dones[candidate_indices]
         # non_terminal_indices = candidate_indices[non_terminal_mask]
@@ -122,6 +138,34 @@ class ReplayMemory:
         dones = self.dones[sampled_indices].unsqueeze(1)  # (batch_size, 1)
 
         return states, actions, rewards, dones, next_states
+
+
+
+    def sample_random(self, batch_size=32):
+        assert self.can_sample(batch_size)
+
+        valid_start = 3
+        valid_end = self.size - 1
+
+        indices = torch.randint(valid_start, valid_end, (batch_size,), device=self.device)
+
+
+        # Gather  states: frames at [idx-3, idx-2, idx-1, idx]
+        next_state_indices = indices.unsqueeze(1) + self.next_state_offsets  # (batch_size, 4)
+        next_states = self.frames[next_state_indices].float() / 255.0  # (batch_size, 4, 84, 84)
+
+        # Gather next states: frames at [idx-2, idx-1, idx, idx+1]
+        state_indices = indices.unsqueeze(1) + self.state_offsets  # (batch_size, 4)
+        states = self.frames[state_indices].float() / 255.0  # (batch_size, 4, 84, 84)
+
+        # Gather transition data
+        # transition_indices = sampled_indices + 1
+        actions = self.actions[indices].unsqueeze(1)  # (batch_size, 1)
+        rewards = self.rewards[indices].unsqueeze(1)  # (batch_size, 1)
+        dones = self.dones[indices].unsqueeze(1)  # (batch_size, 1)
+
+        return states, actions, rewards, dones, next_states
+
 
 
 

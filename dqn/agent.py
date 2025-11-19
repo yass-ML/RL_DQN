@@ -23,7 +23,7 @@ class Agent:
                  gamma: float = 0.9,
                  nb_warmup: int = 50_000,
                  nb_annealing: int = 1_000_000,
-                 memory_capacity: int = 20_000,
+                 memory_capacity: int = 1_000_000,
                  batch_size: int = 32,
                  learning_rate: float = 0.00025,
                  optimizer: torch.optim.Optimizer = RMSprop,
@@ -147,27 +147,26 @@ class Agent:
 
                 # Clip reward for training stability
                 reward_clipped = np.clip(reward, -1.0, 1.0)
-                self.memory.insert_transition(next_frame_idx=next_frame_idx, action=action, reward=reward_clipped, done=done, episode_done=ep_done)
+                self.memory.insert_transition(frame_idx=frame_idx, action=action, reward=reward_clipped, done=done, episode_done=ep_done)
 
                 ep_score += reward
                 episode_length += 1
 
-                if n_frame < self.nb_warmup and self.memory.can_sample(batch_size=self.batch_size):
+                if n_frame >= self.nb_warmup and self.memory.can_sample(batch_size=self.batch_size) and n_frame % 4 == 0:
                     if self.eps > self.min_eps:
                         self.eps += self.eps_decay
 
-                    state_b, action_b, reward_b, done_b, next_state_b = self.memory.sample(self.batch_size)
+                    state_b, action_b, reward_b, done_b, next_state_b = self.memory.sample_random(self.batch_size)
                     q_states_b = self.model(state_b).gather(1, action_b)
                     with torch.no_grad():
                         next_q_states_b = self.target_model(next_state_b) if self.target_model else self.model(next_state_b)
-
-                    next_q_states_b = torch.max(next_q_states_b,dim=-1)[0]
-                    target_b = reward_b + self.gamma * (1 - done_b.float()) * next_q_states_b
+                        next_q_states_b = torch.max(next_q_states_b,dim=-1, keepdim=True)[0]
+                        target_b = reward_b + self.gamma * (1 - done_b.float()) * next_q_states_b
                     loss = F.mse_loss(target=target_b, input=q_states_b)
 
-                    self.model.zero_grad()
+                    self.optimizer.zero_grad()
                     loss.backward()
-                    torch.nn.utils.clip_norm_(self.model.parameters(), 10)
+                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), 10)
                     self.optimizer.step()
 
                     ep_loss += loss.item()

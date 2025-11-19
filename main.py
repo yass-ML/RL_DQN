@@ -26,7 +26,7 @@ hyperparameters = {
     "memory_capacity": 1_000_000,
     "start_eps": 1.0,
     "min_eps": 0.1,
-    "nb_warmup": 0,
+    "nb_warmup": 50_000,
     "nb_annealing": 1_000_000
 }
 
