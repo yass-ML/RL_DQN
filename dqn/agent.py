@@ -63,9 +63,11 @@ class Agent:
         if random.random() < self.eps:
             return random.randint(0, self.n_actions - 1)
         else:
-            state = state.unsqueeze(0).float().to(self.device)  # Add batch dimension
+            self.policy_net.eval()
             with torch.no_grad():
+                state = state.unsqueeze(0).float().to(self.device) / 255.0 # Add batch dimension
                 q_values = self.policy_net(state)
+            self.policy_net.train()
             return q_values.argmax(dim=1).item()
 
     def step(self):
