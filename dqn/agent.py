@@ -81,8 +81,8 @@ class Agent:
             next_q_values = self.policy_net(next_states).max(1)[0]
             target_q_values = rewards + self.gamma * next_q_values * (~dones).float()
 
-        # loss = F.mse_loss(q_values, target_q_values)
-        loss = F.smooth_l1_loss(q_values, target_q_values)
+        loss = F.mse_loss(q_values, target_q_values)
+        # loss = F.smooth_l1_loss(q_values, target_q_values)
 
         self.optimizer.zero_grad()
         loss.backward()
