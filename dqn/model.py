@@ -26,7 +26,7 @@ class DQN(torch.nn.Module):
         x = x.view(x.size(0), -1)
         x = self.relu3(self.dense(x))
         return self.output(x)
-    
+
 
     def save(self, save_path="models/latest.pth"):
         if not os.path.exists(os.path.dirname(save_path)):

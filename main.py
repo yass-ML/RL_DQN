@@ -7,10 +7,10 @@ from datetime import datetime
 from dqn.agent import Agent
 from dqn.model import DQN
 from dqn.environment import BreakoutWrapper
+from dqn.train import Trainer
 
 from gymnasium.wrappers import RecordVideo
 
-#vscode remote connection. Modified using tailescale net
 
 gym.register_envs(ale_py)
 
@@ -26,51 +26,29 @@ hyperparameters = {
     "memory_capacity": 1_000_000,
     "start_eps": 1.0,
     "min_eps": 0.1,
-    "nb_warmup": 50_000,
+    "nb_warmup": 0,
     "nb_annealing": 1_000_000
 }
 
-experiment_name = f"DQN_Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_LR{hyperparameters['learning_rate']}_GAMMA{hyperparameters['gamma']}_BATCH{hyperparameters['batch_size']}"
+experiment_name = f"Breakout_DQN_{datetime.now().strftime('%Y%m%d_%H%M%S')}_LR{hyperparameters['learning_rate']}_GAMMA{hyperparameters['gamma']}_BATCH{hyperparameters['batch_size']}"
 log_dir = f"runs/{experiment_name}"
 
 if __name__ == "__main__":
-    game = gym.make(id=game_id)
-    n_actions = game.action_space.n
+    env = BreakoutWrapper(game=game_id, device=device)
+    # env = RecordVideo(env, video_folder=f"videos/{experiment_name}", episode_trigger=lambda x: x % 50 == 0)
 
-    model = DQN(n_actions=n_actions,device=device)
-    agent = Agent(model=model,
-                  **hyperparameters,
-                  device=device,
-                  log_dir=log_dir,
-                  )
+    agent = Agent(
+        n_actions=env.action_space.n,
+        learning_rate=hyperparameters["learning_rate"],
+        gamma=hyperparameters["gamma"],
+        batch_size=hyperparameters["batch_size"],
+        memory_capacity=hyperparameters["memory_capacity"],
+        start_eps=hyperparameters["start_eps"],
+        min_eps=hyperparameters["min_eps"],
+        nb_warmup=hyperparameters["nb_warmup"],
+        nb_annealing=hyperparameters["nb_annealing"],
+        device=device
+    )
 
-
-    env = BreakoutWrapper(game=game, device=device)
-
-    stats = agent.train(env, training_steps=9_000_000, eval_interval=50, end_ep_on_life_loss=True)
-    with open("stats.json", "w") as f:
-        json.dump(stats, f, indent=4)
-
-    # save hyperparameters and settings
-    settings = {
-        "game_id": game_id,
-        "device": device,
-        "learning_rate": agent.lr,
-        "gamma": agent.gamma,
-        "batch_size": agent.batch_size,
-        "memory_capacity": agent.memory.capacity,
-        "start_eps": agent.start_eps,
-        "min_eps": agent.min_eps,
-        "nb_warmup": agent.nb_warmup,
-        "zeros_init": agent.zeros_init,
-        "crop_region": agent.crop_region,
-        "use_target_model": agent.use_target_model
-    }
-    with open("settings.json", "w") as f:
-        json.dump(settings, f, indent=4)
-
-
-    test_env = BreakoutWrapper(game="ALE/Breakout-v5", device=device, render_mode="human", crop_region=agent.crop_region)
-    test_stats = agent.test(test_env, episodes=5, render=True)
-    with open("test_stats.json", "w") as f:
-        json.dump(test_stats, f, indent=4)
+    trainer = Trainer(env=env, agent=agent, training_steps=10_000_000, log_dir=log_dir)
+    trainer.train()
