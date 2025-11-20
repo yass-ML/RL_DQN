@@ -1,4 +1,3 @@
-import json
 import ale_py
 import torch
 import gymnasium as gym
@@ -30,8 +29,9 @@ hyperparameters = {
     "nb_annealing": 1_000_000
 }
 
-experiment_name = f"Breakout_DQN_{datetime.now().strftime('%Y%m%d_%H%M%S')}_LR{hyperparameters['learning_rate']}_GAMMA{hyperparameters['gamma']}_BATCH{hyperparameters['batch_size']}"
+experiment_name = f"Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
 log_dir = f"runs/{experiment_name}"
+save_path = f"models/{experiment_name}"
 
 if __name__ == "__main__":
     env = BreakoutWrapper(game=game_id, device=device)
@@ -50,5 +50,5 @@ if __name__ == "__main__":
         device=device
     )
 
-    trainer = Trainer(env=env, agent=agent, training_steps=10_000_000, log_dir=log_dir)
+    trainer = Trainer(env=env, agent=agent, training_steps=10_000_000, log_dir=log_dir, save_path=save_path)
     trainer.train()

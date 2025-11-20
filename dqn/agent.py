@@ -79,13 +79,14 @@ class Agent:
 
         with torch.no_grad():
             next_q_values = self.policy_net(next_states).max(1)[0]
-            target_q_values = rewards + self.gamma * next_q_values * (~dones)
+            target_q_values = rewards + self.gamma * next_q_values * (~dones).float()
 
-        loss = F.mse_loss(q_values, target_q_values)
+        # loss = F.mse_loss(q_values, target_q_values)
+        loss = F.smooth_l1_loss(q_values, target_q_values)
 
         self.optimizer.zero_grad()
         loss.backward()
-        torch.nn.utils.clip_grad_value_(self.policy_net.parameters(), 100)
+        torch.nn.utils.clip_grad_value_(self.policy_net.parameters(), 10)
         self.optimizer.step()
 
         return loss.item(), q_values.mean().item()

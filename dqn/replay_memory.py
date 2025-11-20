@@ -9,7 +9,7 @@ class ReplayMemory:
         self.device = device
 
         self.frames = torch.zeros((capacity, 84, 84), dtype=torch.uint8, device=device)
-        self.actions = torch.zeros((capacity,), dtype=torch.int, device=device)
+        self.actions = torch.zeros((capacity,), dtype=torch.long, device=device)
         self.rewards = torch.zeros((capacity,), dtype=torch.float32, device=device)
         self.dones = torch.zeros((capacity,), dtype=torch.bool, device=device)
         self.episode_dones = torch.zeros((capacity,), dtype=torch.bool, device=device)
@@ -71,8 +71,6 @@ class ReplayMemory:
         done_mask = self.episode_dones[previous_indices].any(dim=1)
         valid_indices = valid_indices[~done_mask]
 
-        # sampled_indices = valid_indices[torch.randperm(len(valid_indices))[:batch_size]]
-        #randperm is inefficient for large tensors, we use torch.randint instead
         sampled_indices = valid_indices[torch.randint(0, len(valid_indices), (batch_size,), device=self.device)]
 
 

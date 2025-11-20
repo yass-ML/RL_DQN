@@ -12,12 +12,14 @@ class Trainer:
     def __init__(self, env: BreakoutWrapper,
                  agent: Agent,
                  training_steps: int = 10_000_000,
-                 log_dir: str = "runs/experiment"):
+                 log_dir: str = "runs/experiment",
+                 save_path: str = "models/"):
         self.env = env
         self.agent = agent
         self.training_steps = training_steps if training_steps > 0 else 10 * agent.nb_annealing
         self.writer = SummaryWriter(log_dir=log_dir)
         self.frame_stack = deque(maxlen=4)
+        self.save_path = save_path
 
     def _get_state(self, frame: torch.Tensor) -> torch.Tensor:
         self.frame_stack.append(frame)
@@ -57,7 +59,7 @@ class Trainer:
                 frame = next_frame
                 frame_idx = next_frame_idx
 
-                if len(self.agent.memory) > self.agent.nb_warmup:
+                if self.agent.memory.can_sample(self.agent.batch_size):
                     loss, mean_q = self.agent.step()
                     self.agent.anneal_epsilon()
                     if loss is not None:
@@ -74,18 +76,18 @@ class Trainer:
             self.writer.add_scalar("Episode_Length", episode_length, episode)
 
             if episode % 10 == 0:
-                self.agent.save_model("models/latest.pth")
+                self.agent.save_model(f"{self.save_path}/latest.pth")
 
 
             if episode % 100 == 0:
-                num_episodes = 5
+                num_episodes = 10
                 avg_reward = self.agent.play(self.env, num_episodes=num_episodes)
                 #tqdm write
                 pbar.write(f"Episode {episode}: Average Reward over {num_episodes} eval episodes: {avg_reward:.2f}, Best Average Reward: {best_avg_reward:.2f}")
 
                 if avg_reward > best_avg_reward:
                     best_avg_reward = avg_reward
-                    self.agent.save_model("models/best.pth")
+                    self.agent.save_model(f"{self.save_path}/best.pth")
                     pbar.write(f"New best model saved with average reward {best_avg_reward:.2f}")
 
                 self.writer.add_scalar(f"Eval_Avg_Reward_{num_episodes}", avg_reward, episode)
