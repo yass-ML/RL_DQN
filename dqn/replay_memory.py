@@ -1,7 +1,4 @@
 import torch
-from collections import deque
-import random
-import numpy as np
 
 class ReplayMemory:
     def __init__(self,capacity=1000000, device="cpu"):

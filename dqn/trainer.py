@@ -1,6 +1,5 @@
-from dqn.environment import BreakoutWrapper
+from dqn.environment import AtariWrapper
 from dqn.agent import Agent
-from dqn.model import DQN
 
 from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
@@ -9,7 +8,7 @@ import torch
 import numpy as np
 
 class Trainer:
-    def __init__(self, env: BreakoutWrapper,
+    def __init__(self, env: AtariWrapper,
                  agent: Agent,
                  training_steps: int = 10_000_000,
                  log_dir: str = "runs/experiment",

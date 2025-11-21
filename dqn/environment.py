@@ -5,7 +5,7 @@ from collections import deque
 import torch.nn.functional as F
 import cv2
 
-class BreakoutWrapper(gym.Wrapper):
+class AtariWrapper(gym.Wrapper):
     def __init__(self,game: str | gym.Env = "ALE/Breakout-v5",
                  render_mode: str | None = None,
                  frame_skip: int = 4,

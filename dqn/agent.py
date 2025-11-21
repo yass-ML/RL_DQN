@@ -1,11 +1,10 @@
 from collections import deque
 import torch
 import torch.nn.functional as F
-import numpy as np
 
 from dqn.model import DQN
 from dqn.replay_memory import ReplayMemory
-from dqn.environment import BreakoutWrapper as Breakout
+from dqn.environment import AtariWrapper as Atari
 
 import random
 
@@ -107,7 +106,7 @@ class Agent:
     def reset_epsilon(self):
         self.eps = self.start_eps
 
-    def play(self, env: Breakout, num_episodes: int = 5):
+    def play(self, env: Atari, num_episodes: int = 5, verbose: bool = False) -> float:
         eps = self.eps
         self.eps = 0.05
         self.policy_net.eval()
@@ -129,8 +128,8 @@ class Agent:
                     episode_reward += reward
 
                     frame_stack.append(next_frame)
-
-                # print(f"Episode {episode + 1}: Total Reward: {episode_reward}")
+                if verbose:
+                    print(f"Episode {episode + 1}: Total Reward: {episode_reward}")
                 total_reward += episode_reward
         self.eps = eps
         self.policy_net.train()
