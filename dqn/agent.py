@@ -28,6 +28,8 @@ class Agent:
                  learning_rate: float = 0.00025,
                  optimizer: torch.optim.Optimizer = RMSprop,
                  device: str = "cpu",
+                 use_target_model: bool = False,
+                 target_update_freq: int = 10_000
                  ):
 
         self.policy_net = DQN(n_actions=n_actions, dense_hidden_size=hidden_size,device=device)
@@ -47,6 +49,16 @@ class Agent:
 
         self.gamma = gamma
         self.optimizer = optimizer(self.policy_net.parameters(), lr = self.lr)
+        self.use_target_model = use_target_model
+        self.target_update_freq = target_update_freq
+        self.steps_done = 0
+
+        self.target_net = None
+        if self.use_target_model:
+            self.target_net = DQN(n_actions=n_actions, dense_hidden_size=hidden_size,device=device)
+            self.target_net = self.target_net.to(device)
+            self.target_net.load_state_dict(self.policy_net.state_dict())
+            self.target_net.eval()
 
 
     def select_action(self, state: torch.Tensor) -> int:
@@ -77,11 +89,16 @@ class Agent:
         q_values = self.policy_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
 
         with torch.no_grad():
-            next_q_values = self.policy_net(next_states).max(1)[0]
+            if self.use_target_model:
+                next_q_values = self.target_net(next_states).max(1)[0]
+                self.steps_done += 1
+                if self.steps_done % self.target_update_freq == 0:
+                    self.target_net.load_state_dict(self.policy_net.state_dict())
+            else:
+                next_q_values = self.policy_net(next_states).max(1)[0]
             target_q_values = rewards + self.gamma * next_q_values * (~dones).float()
 
         loss = F.mse_loss(q_values, target_q_values)
-        # loss = F.smooth_l1_loss(q_values, target_q_values)
 
         self.optimizer.zero_grad()
         loss.backward()

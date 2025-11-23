@@ -19,7 +19,12 @@ def main():
     parser.add_argument("--gamma", type=float, default=0.95, help="Discount factor")
     parser.add_argument("--batch_size", type=int, default=32, help="Batch size")
     parser.add_argument("--memory_capacity", type=int, default=1_000_000, help="Replay memory capacity")
+    parser.add_argument("--target_model", type=bool, default=False, help="Whether to use a target model")
+    parser.add_argument("--elementwise_max", type=bool, default=False, help="Whether to use pointwise max of the most two recent frames at environment step")
     args = parser.parse_args()
+
+    use_target_model = args.target_model
+    elementwise_max = args.elementwise_max
 
 
     game_id = args.game
@@ -37,11 +42,13 @@ def main():
         "nb_annealing": 1_000_000
     }
 
-    experiment_name = f"Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
+    experiment_name = f"fBreakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
     log_dir = f"runs/{experiment_name}"
     save_path = f"models/{experiment_name}"
 
-    env = AtariWrapper(game=game_id, device=device)
+    env = AtariWrapper(game=game_id,
+                       device=device,
+                       elemnentwise_max=elementwise_max)
 
     agent = Agent(
         n_actions=env.action_space.n,
@@ -53,7 +60,8 @@ def main():
         min_eps=hyperparameters["min_eps"],
         nb_warmup=hyperparameters["nb_warmup"],
         nb_annealing=hyperparameters["nb_annealing"],
-        device=device
+        device=device,
+        use_target_model=use_target_model
     )
 
     trainer = Trainer(env=env, agent=agent, training_steps=10_000_000, log_dir=log_dir, save_path=save_path)

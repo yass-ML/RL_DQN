@@ -4,7 +4,7 @@ import gymnasium as gym
 import argparse
 
 from dqn.agent import Agent
-from dqn.environment import BreakoutWrapper
+from dqn.environment import AtariWrapper
 
 
 def get_device(explicit: str | None = None) -> str:
@@ -24,7 +24,7 @@ def main():
 
     device = get_device(args.device)
 
-    env = BreakoutWrapper(game=args.game, device=device, render_mode=args.render)
+    env = AtariWrapper(game=args.game, device=device, render_mode=args.render)
 
     agent = Agent(n_actions=env.action_space.n, device=device)
 
@@ -32,7 +32,7 @@ def main():
     agent.load_model(args.model)
 
     print(f"Playing {args.episodes} episodes on device={device}...")
-    avg_reward = agent.play(env, num_episodes=args.episodes)
+    avg_reward = agent.play(env, num_episodes=args.episodes, verbose=True)
 
     print(f"Average reward over {args.episodes} episodes: {avg_reward}")
 
