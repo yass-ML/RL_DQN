@@ -42,7 +42,7 @@ def main():
         "nb_annealing": 1_000_000
     }
 
-    experiment_name = f"fBreakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
+    experiment_name = f"target_Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
     log_dir = f"runs/{experiment_name}"
     save_path = f"models/{experiment_name}"
 
