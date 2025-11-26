@@ -11,7 +11,7 @@ class AtariWrapper(gym.Wrapper):
                  frame_skip: int = 4,
                  device: str = "cpu",
                  crop_region: tuple | None = (18,102),
-                 elemnentwise_max: bool = False):
+                 elementwise_max: bool = False):
 
         if isinstance(game, gym.Env):
             env = game
@@ -24,7 +24,7 @@ class AtariWrapper(gym.Wrapper):
         self.frame_skip = frame_skip
         self.device = device
         self.crop_region = crop_region
-        self.elementwise_max = elemnentwise_max
+        self.elementwise_max = elementwise_max
 
 
     def step(self,action):

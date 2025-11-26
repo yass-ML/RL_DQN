@@ -89,9 +89,9 @@ class Agent:
         q_values = self.policy_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
 
         with torch.no_grad():
+            self.steps_done += 1
             if self.use_target_model:
                 next_q_values = self.target_net(next_states).max(1)[0]
-                self.steps_done += 1
                 if self.steps_done % self.target_update_freq == 0:
                     self.target_net.load_state_dict(self.policy_net.state_dict())
             else:

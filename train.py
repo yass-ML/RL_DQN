@@ -19,8 +19,8 @@ def main():
     parser.add_argument("--gamma", type=float, default=0.95, help="Discount factor")
     parser.add_argument("--batch_size", type=int, default=32, help="Batch size")
     parser.add_argument("--memory_capacity", type=int, default=1_000_000, help="Replay memory capacity")
-    parser.add_argument("--target_model", type=bool, default=False, help="Whether to use a target model")
-    parser.add_argument("--elementwise_max", type=bool, default=False, help="Whether to use pointwise max of the most two recent frames at environment step")
+    parser.add_argument("--target_model", action="store_true", help="Whether to use a target model")
+    parser.add_argument("--elementwise_max", action="store_true", help="Whether to use pointwise max of the most two recent frames at environment step")
     args = parser.parse_args()
 
     use_target_model = args.target_model
@@ -48,7 +48,7 @@ def main():
 
     env = AtariWrapper(game=game_id,
                        device=device,
-                       elemnentwise_max=elementwise_max)
+                       elementwise_max=elementwise_max)
 
     agent = Agent(
         n_actions=env.action_space.n,
