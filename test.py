@@ -20,9 +20,14 @@ def main():
     parser.add_argument("--game", default="ALE/Breakout-v5", help="Gym game id to play")
     parser.add_argument("--device", default=None, help="Device to use (overrides automatic detection)")
     parser.add_argument("--render", default=None, type=str, help="Render the environment during play")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose output")
     args = parser.parse_args()
 
     device = get_device(args.device)
+    torch.manual_seed(args.seed)
+    verbose = args.verbose
+
 
     env = AtariWrapper(game=args.game, device=device, render_mode=args.render)
 
@@ -32,7 +37,7 @@ def main():
     agent.load_model(args.model)
 
     print(f"Playing {args.episodes} episodes on device={device}...")
-    avg_reward = agent.play(env, num_episodes=args.episodes)
+    avg_reward = agent.play(env, num_episodes=args.episodes, verbose=verbose)
 
     print(f"Average reward over {args.episodes} episodes: {avg_reward}")
 
