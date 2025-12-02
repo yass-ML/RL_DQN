@@ -80,7 +80,7 @@ class Trainer:
 
             if episode % 100 == 0:
                 num_episodes = 10
-                avg_reward = self.agent.play(self.env, num_episodes=num_episodes)
+                avg_reward, _ = self.agent.play(self.env, num_episodes=num_episodes)
                 #tqdm write
                 pbar.write(f"Episode {episode}: Average Reward over {num_episodes} eval episodes: {avg_reward:.2f}, Best Average Reward: {best_avg_reward:.2f}")
 

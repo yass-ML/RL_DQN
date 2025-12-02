@@ -111,6 +111,7 @@ class Agent:
         self.eps = 0.05
         self.policy_net.eval()
         total_reward = 0.0
+        rewards = []
         with torch.no_grad():
             for episode in range(num_episodes):
                 frame, info = env.reset()
@@ -131,7 +132,8 @@ class Agent:
                 if verbose:
                     print(f"Episode {episode + 1}: Total Reward: {episode_reward}")
                 total_reward += episode_reward
+                rewards.append(episode_reward)
         self.eps = eps
         self.policy_net.train()
         avg_reward = total_reward / num_episodes
-        return avg_reward
+        return avg_reward, rewards
