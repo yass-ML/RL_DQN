@@ -17,19 +17,16 @@ class DQN(torch.nn.Module):
         self.relu3 = torch.nn.ReLU()
         self.output = torch.nn.Linear(in_features=256, out_features=n_actions)
 
-        #self.dropout = torch.nn.Dropout(p=0.2)
-
         self.to(device)
 
 
     def forward(self,x):
-        x = x.to(self.device)
         x = self.relu1(self.conv1(x))
         x = self.relu2(self.conv2(x))
         x = x.view(x.size(0), -1)
         x = self.relu3(self.dense(x))
         return self.output(x)
-    
+
 
     def save(self, save_path="models/latest.pth"):
         if not os.path.exists(os.path.dirname(save_path)):
