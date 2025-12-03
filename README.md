@@ -14,9 +14,9 @@ This project is a **vanilla implementation** of the original 2013 paper. It deli
 
 **NOT Included:**
 *   ❌ Target Networks (Mnih et al., 2015)
-*   ❌ Double DQN (Van Hasselt et al., 2016)
-*   ❌ Dueling DQN (Wang et al., 2015)
-*   ❌ Prioritized Experience Replay (Schaul et al., 2015)
+*   ❌ Double DQN (Van Hasselt et al., 2015)
+*   ❌ Dueling DQN (Wang et al., 2016)
+*   ❌ Prioritized Experience Replay (Schaul et al., 2016)
 
 This implementation highlights the instability issues inherent in the original algorithm, particularly when using high discount factors without a fixed target network.
 
