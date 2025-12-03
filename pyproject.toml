@@ -9,11 +9,16 @@ authors = [
 requires-python = ">=3.11"
 
 dependencies = [
-  "torch>=2.2.0", 
+  "torch>=2.2.0",
   "torchvision>=0.15.2",
   "gymnasium[atari]>=0.29.1",
-  "pip",
-  "tqdm"
+  "tqdm",
+  "opencv-python",
+  "numpy",
+  "matplotlib",
+  "pandas",
+  "tensorboard",
+  "moviepy"
 ]
 
 [project.optional-dependencies]
