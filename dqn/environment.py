@@ -43,7 +43,11 @@ class AtariWrapper(gym.Wrapper):
     def _preprocess(self, frame):
         frame = cv2.cvtColor(frame,cv2.COLOR_RGB2GRAY)
         frame = cv2.resize(frame, (84, 110))
-        frame = frame[self.crop_region[0]: self.crop_region[1], :]
+        if self.crop_region is not None:
+            frame = frame[self.crop_region[0]: self.crop_region[1], :]
+        else:
+            frame = frame[-84:, :]
+
         return torch.tensor(frame, dtype=torch.uint8, device=self.device)
 
 
