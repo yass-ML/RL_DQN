@@ -61,6 +61,11 @@ class Trainer:
                 if self.agent.memory.can_sample(self.agent.batch_size):
                     loss, mean_q = self.agent.step()
                     self.agent.anneal_epsilon()
+
+                    # Update target network at specified frequency
+                    if self.agent.use_target_network and step % self.agent.target_net_update_freq == 0:
+                        self.agent.update_target_network()
+
                     if loss is not None:
                         self.writer.add_scalar("Loss", loss, step)
                         self.writer.add_scalar("Mean_Q", mean_q, step)

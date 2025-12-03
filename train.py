@@ -19,6 +19,8 @@ def main():
     parser.add_argument("--gamma", type=float, default=0.95, help="Discount factor")
     parser.add_argument("--batch_size", type=int, default=32, help="Batch size")
     parser.add_argument("--memory_capacity", type=int, default=1_000_000, help="Replay memory capacity")
+    parser.add_argument("--use_target_network", action="store_true", help="Use a separate target network for computing target Q-values")
+    parser.add_argument("--target_net_update_freq", type=int, default=10_000, help="Frequency (in steps) to update the target network")
     args = parser.parse_args()
 
 
@@ -34,7 +36,9 @@ def main():
         "start_eps": 1.0,
         "min_eps": 0.1,
         "nb_warmup": 0,
-        "nb_annealing": 1_000_000
+        "nb_annealing": 1_000_000,
+        "use_target_network": args.use_target_network,
+        "target_net_update_freq": args.target_net_update_freq
     }
 
     experiment_name = f"Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
@@ -53,7 +57,9 @@ def main():
         min_eps=hyperparameters["min_eps"],
         nb_warmup=hyperparameters["nb_warmup"],
         nb_annealing=hyperparameters["nb_annealing"],
-        device=device
+        device=device,
+        use_target_network=hyperparameters["use_target_network"],
+        target_net_update_freq=hyperparameters["target_net_update_freq"]
     )
 
     trainer = Trainer(env=env, agent=agent, training_steps=10_000_000, log_dir=log_dir, save_path=save_path)

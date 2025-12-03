@@ -28,12 +28,25 @@ class Agent:
                  learning_rate: float = 0.00025,
                  optimizer: torch.optim.Optimizer = RMSprop,
                  device: str = "cpu",
+                 use_target_network: bool = False,
+                 target_net_update_freq: int = 10_000,
                  ):
 
         self.policy_net = DQN(n_actions=n_actions, dense_hidden_size=hidden_size,device=device)
         self.policy_net = self.policy_net.to(device)
         self.device = device
         self.memory = ReplayMemory(capacity=memory_capacity, device=device)
+
+        # Target network setup
+        self.use_target_network = use_target_network
+        self.target_net_update_freq = target_net_update_freq
+        if self.use_target_network:
+            self.target_net = DQN(n_actions=n_actions, dense_hidden_size=hidden_size, device=device)
+            self.target_net = self.target_net.to(device)
+            self.update_target_network()
+            self.target_net.eval()
+        else:
+            self.target_net = None
 
         self.n_actions = n_actions
         self.nb_warmup = nb_warmup
@@ -77,7 +90,11 @@ class Agent:
         q_values = self.policy_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
 
         with torch.no_grad():
-            next_q_values = self.policy_net(next_states).max(1)[0]
+            # Use target network if enabled, otherwise use policy network
+            if self.use_target_network and self.target_net is not None:
+                next_q_values = self.target_net(next_states).max(1)[0]
+            else:
+                next_q_values = self.policy_net(next_states).max(1)[0]
             target_q_values = rewards + self.gamma * next_q_values * (~dones).float()
 
         loss = F.mse_loss(q_values, target_q_values)
@@ -89,6 +106,11 @@ class Agent:
         self.optimizer.step()
 
         return loss.item(), q_values.mean().item()
+
+    def update_target_network(self):
+        """Copy weights from policy network to target network."""
+        if self.target_net is not None:
+            self.target_net.load_state_dict(self.policy_net.state_dict())
 
 
     def anneal_epsilon(self):
