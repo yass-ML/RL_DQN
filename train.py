@@ -42,6 +42,9 @@ def main():
     }
 
     experiment_name = f"Breakout_{datetime.now().strftime('%Y%m%d_%H%M%S')}_λ{hyperparameters['learning_rate']}_γ{hyperparameters['gamma']}_B{hyperparameters['batch_size']}"
+
+    if hyperparameters['use_target_network']:
+        experiment_name += "_target_net"
     log_dir = f"runs/{experiment_name}"
     save_path = f"models/{experiment_name}"
 
