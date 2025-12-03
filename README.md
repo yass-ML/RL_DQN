@@ -76,6 +76,17 @@ The model uses a Convolutional Neural Network (CNN) that processes a stack of 4 
     uv pip install .
     ```
 
+## 📂 Project Structure
+
+*   `dqn/`: Source code for the DQN implementation (Agent, Model, Replay Memory, etc.).
+*   `models/`: Directory where trained model checkpoints (`.pth` files) are saved.
+*   `runs/`: TensorBoard logs for monitoring training progress.
+*   `videos/`: Saved videos of the agent playing the game.
+*   `analyses/`: Jupyter notebooks used for analyzing results.
+*   `report/`: LaTeX project report.
+*   `train.py`: Main script for training the DQN agent.
+*   `test.py`: Script for evaluating trained models and recording videos.
+
 ## 🚀 Usage
 
 ### Training the Agent
