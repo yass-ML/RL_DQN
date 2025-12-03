@@ -1,8 +1,0 @@
-gymnasium[atari]
-torch
-torchvision
-opencv-python
-tqdm
-matplotlib
-pandas
-numpy
